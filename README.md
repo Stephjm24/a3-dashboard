@@ -69,7 +69,9 @@ Every save is kept. Any version can be opened read-only or restored.
 
 ## How it will work
 
-The design below is the agreed target. Phases 1 and 2 are built: sign-in, the A3 workspace, editing, versions and charts. The guided coach, the review checks and PDF export from the app come in the later phases listed in the [delivery plan](docs/delivery.md).
+The design below is the agreed target, updated to [architecture v0.2](docs/architecture.md) on 29 November 2026. Phases 1 and 2 are built: sign-in, the A3 workspace, editing, versions and charts. The guided coach, the review checks and PDF export from the app come in the later phases listed in the [delivery plan](docs/delivery.md).
+
+The Workbench prototype has shaped the target design. The app is set to adopt three things from it, proposed in [decision record 0004](docs/decisions/0004-adopt-workbench-design.md): section 8, Insights, after Follow-up; the poster PDF alongside the A3 sheet PDF; and the NHS.UK-based look.
 
 A person describes the problem in their own words. The coach works through the sections in A3 order and proposes text and numbers as drafts in the A3 boxes. Nothing becomes part of the A3 until the person accepts or edits it.
 
@@ -77,7 +79,7 @@ A person describes the problem in their own words. The coach works through the s
 flowchart LR
     person([Person writing an A3])
 
-    subgraph screen[One screen]
+    subgraph screen[One screen, NHS.UK-based look]
         chat[Coach chat<br/>asks one question at a time]
         sheet[Live A3 dashboard<br/>drafts appear in the boxes]
     end
@@ -85,7 +87,7 @@ flowchart LR
     subgraph server[App server]
         coach[Coach workflow<br/>section order, questions, rubric]
         a3[A3 versions<br/>schema checks]
-        pdf[One-page PDF]
+        pdf[One-page PDFs<br/>A3 sheet and poster]
     end
 
     claude[Claude<br/>Anthropic API now<br/>Microsoft Foundry later]
@@ -105,10 +107,10 @@ The coach follows the A3 sections in order. Each section has core questions, fol
 
 ```mermaid
 flowchart LR
-    intake[Intake in plain language] --> bg[1 Background] --> cc[2 Current condition] --> goal[3 Goal] --> rca[4 Root cause] --> cm[5 Countermeasures] --> plan[6 Plan] --> fu[7 Follow-up] --> review[Whole-A3 review]
+    intake[Intake in plain language] --> bg[1 Background] --> cc[2 Current condition] --> goal[3 Goal] --> rca[4 Root cause] --> cm[5 Countermeasures] --> plan[6 Plan] --> fu[7 Follow-up] --> ins[8 Insights] --> review[Whole-A3 review]
 ```
 
-The [system architecture](docs/architecture.md) has the full diagrams: system context, a single coach turn, environments and stored data.
+The [system architecture](docs/architecture.md) has the full diagrams: system context with what is built and what is planned, a single coach turn, environments including GitHub Pages, stored data, and Insights with the poster PDF.
 
 ## Run locally
 
@@ -138,9 +140,66 @@ Open the invite URL printed by the command and enter your name. It is single-use
 | A no-install prototype for colleague feedback | [prototype/a3-workbench](prototype/a3-workbench), a single page that is separate from the app |
 | Running checks and submitting a change | [Contributor guide](CONTRIBUTING.md) and [CI workflows](.github/workflows) |
 
+## Versions
+
+Checked on 29 November 2026. Exact versions are pinned in [package.json](package.json) and [package-lock.json](package-lock.json); update this table when they change.
+
+| What | Version |
+| --- | --- |
+| App (`package.json`) | 0.1.0, not yet released |
+| A3 document schema | 1 (version 2 adds Insights, see [0004](docs/decisions/0004-adopt-workbench-design.md)) |
+| System architecture | [v0.2](docs/architecture.md), 29 November 2026 |
+| Decision records | [0001](docs/decisions/0001-repository-boundaries.md) to [0004](docs/decisions/0004-adopt-workbench-design.md) |
+| Build phases | 1 and 2 of 6 built |
+
+**Runtime**
+
+| Component | Version |
+| --- | --- |
+| Node.js | 22.18 or later (CI and the Docker image use Node 22) |
+| PostgreSQL | 17 (`postgres:17-alpine` in Docker Compose and CI) |
+| Python, for the foundation checks only | 3.12, with the pins in [scripts/requirements.txt](scripts/requirements.txt) |
+
+**App dependencies**
+
+| Package | Version | Used for |
+| --- | --- | --- |
+| next | 16.4.6 | App framework, server actions |
+| react, react-dom | 19.3.1 | Screens |
+| @prisma/client, @prisma/adapter-pg, prisma | 7.10.1 | Database access and migrations |
+| pg | 8.23.1 | PostgreSQL driver for Prisma |
+| zod | 4.6.7 | A3 schema checks |
+| echarts | 6.1.0 | Charts, drawn as SVG |
+| exceljs | 4.4.0 | Reading `.xlsx` uploads |
+| jszip | 3.10.2 | Size check before an `.xlsx` is unpacked |
+| server-only | 0.0.1 | Keeps server code out of the browser bundle |
+
+**Development tools**
+
+| Package | Version |
+| --- | --- |
+| typescript | 5.9.3 |
+| tailwindcss, @tailwindcss/turbopack | 4.3.5 |
+| eslint (with eslint-config-next 16.4.6) | 9.39.5 |
+| vitest | 5.1.2 |
+| tsx | 4.23.15 |
+| dotenv | 18.0.10 |
+| @types/node | 22.20.7 |
+| @types/react, @types/react-dom | 19.3.3, 19.3.0 |
+| Overrides for patched transitive packages | effect 3.22.5, uuid 11.1.1 |
+
+**A3 Workbench prototype**
+
+| Library | Version | Loaded from |
+| --- | --- | --- |
+| html2canvas | 1.4.1 | jsDelivr, with an integrity hash, when a PDF is first downloaded |
+| jsPDF | 4.2.1 | jsDelivr, with an integrity hash, when a PDF is first downloaded |
+
+**GitHub Actions** (pinned to commit hashes): checkout v6.0.2, setup-node v7.1.0, configure-pages v6.0.0, upload-pages-artifact v5.0.0, deploy-pages v5.0.1.
+
 ## Project guides
 
-- [System architecture](docs/architecture.md) shows how the proposed coach, A3 workspace and storage fit together. [Decision records](docs/decisions) preserve the reasoning behind those choices.
+- [System architecture](docs/architecture.md) (v0.2) shows how the proposed coach, A3 workspace, storage and the Workbench fit together, marking what is built and what is planned. [Decision records](docs/decisions) preserve the reasoning behind those choices.
 - [Delivery plan](docs/delivery.md) lists the six phases, what the product owner reviews and where deployments are planned.
 - [Changelog](CHANGELOG.md) records additions awaiting release.
 - [Compliance audit](docs/compliance/COMPLIANCE_AUDIT.md) and [action plan](docs/compliance/COMPLIANCE_ACTION_PLAN.md) record the privacy, security, accessibility and licensing checks, with draft [privacy notice](docs/legal/PRIVACY_POLICY.md) and [tester terms](docs/legal/TERMS_OF_USE.md) awaiting approval. Report vulnerabilities as described in [SECURITY.md](SECURITY.md).

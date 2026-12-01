@@ -38,6 +38,7 @@ export function createRateLimiter() {
       return { ok: true };
     },
     size: () => buckets.size,
+    sweep,
   };
 }
 
@@ -54,6 +55,9 @@ export const RULES = {
 } satisfies Record<string, RateLimitRule>;
 
 export const limiter = createRateLimiter();
+// Remove expired keys even when no more requests arrive.
+const cleanup = setInterval(() => limiter.sweep(Date.now()), 60_000);
+cleanup.unref();
 
 /**
  * The client address as seen by the nearest proxy. The last entry of

@@ -18,7 +18,7 @@ describe("readXlsx", () => {
   it("still reads an ordinary workbook", async () => {
     const table = await readXlsx(await workbookBytes());
     expect(table.columns).toEqual(["Week", "Minutes"]);
-    expect(table.rows).toEqual([["2026-10-05", "85"]]);
+    expect(table.rows).toEqual([["2026-10-05", 85]]);
   });
 });
 
@@ -39,4 +39,11 @@ describe("checkXlsxSize", () => {
     const bytes = await zip.generateAsync({ type: "arraybuffer" });
     await expect(checkXlsxSize(bytes)).rejects.toBeInstanceOf(UnsafeWorkbookError);
   });
+});
+
+it("rejects sheets wider than the preview supports", async () => {
+  const wb = new ExcelJS.Workbook();
+  wb.addWorksheet("Data").getCell(1, 257).value = "too wide";
+  const bytes = await wb.xlsx.writeBuffer();
+  await expect(readXlsx(new Uint8Array(bytes).slice().buffer)).rejects.toThrow("256 columns");
 });

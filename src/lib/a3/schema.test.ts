@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { a3DocumentSchema, emptyA3 } from "./schema";
+import { a3DocumentSchema, emptyA3, readA3Document } from "./schema";
 import { checkA3Rules } from "./rules";
 import { sectionHasContent } from "./progress";
 import { SECTIONS } from "./sections";
@@ -63,4 +63,11 @@ describe("checkA3Rules", () => {
     doc.plan.push({ id: "a1", task: "Pilot the new run", owner: null, due: "2027-01-15", status: "not_started", phase: "do" });
     expect(checkA3Rules(doc).map((w) => w.rule)).toEqual(["action-owner-due"]);
   });
+});
+
+it("reads a v1 snapshot without changing it and rejects unknown versions", () => {
+  const original = { ...emptyA3({ title: "Old A3", owner }), schemaVersion: 1 };
+  expect(readA3Document(original)).toEqual({ ...original, schemaVersion: 2 });
+  expect(original.schemaVersion).toBe(1);
+  expect(() => readA3Document({ ...original, schemaVersion: 3 })).toThrow();
 });

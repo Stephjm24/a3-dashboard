@@ -36,7 +36,7 @@ Contact for privacy questions and requests: `[PRIVACY CONTACT EMAIL]`.
 | A sign-in session (a random token, stored only as a one-way hash, with its start and expiry time) | The app, when you sign in | To keep you signed in | Until you sign out or 30 days pass, whichever comes first |
 | Your A3s: titles, text, numbers, the names and roles of any team members or mentor you type in, and every saved version | You | This is the service: writing, saving and reviewing your A3s | Until you or the operator delete them, or your account is deleted |
 | Numbers you import from a CSV or Excel file | You | To add metric history to an A3 | As part of the A3. The file itself is read in memory and not stored. |
-| Your IP address, held in server memory only | Your browser | To limit repeated sign-in attempts | Up to 15 minutes. Not written to the database. |
+| Your IP address, held in server memory only | Your browser | To limit repeated sign-in attempts | A 15-minute window, cleared on the next one-minute cleanup sweep. Not written to the database. |
 | Web server logs, which may include IP addresses, times and pages requested | Your browser, via the hosting provider | To run, secure and troubleshoot the service | `[HOSTING PROVIDER LOG RETENTION, to confirm once a host is chosen]` |
 
 We do not use analytics, advertising, tracking pixels or social media plugins. The app does not send email. Invite links are passed to testers by the operator directly.

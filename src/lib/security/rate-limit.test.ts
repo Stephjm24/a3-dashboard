@@ -12,6 +12,14 @@ describe("createRateLimiter", () => {
     expect(limiter.hit("a", rule, t + 60_000).ok).toBe(true);
   });
 
+  it("clears expired keys while the server is idle", () => {
+    const limiter = createRateLimiter();
+    limiter.hit("expired", rule, 0);
+    limiter.hit("active", rule, 30_000);
+    limiter.sweep(60_000);
+    expect(limiter.size()).toBe(1);
+  });
+
   it("counts each key separately", () => {
     const limiter = createRateLimiter();
     for (let i = 0; i < 3; i++) limiter.hit("a", rule, 0);

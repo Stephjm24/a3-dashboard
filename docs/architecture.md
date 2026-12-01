@@ -155,7 +155,7 @@ flowchart LR
 
 ## 5. Stored data
 
-Each A3 is stored as a whole JSON document per version, following the A3 data model (schema version 1). The tables around it hold users, invites, sessions, drafts, chat, uploads and reviews. Users, invites, sessions, A3s and versions are in use today. Drafts, chat, own words and reviews fill from phase 3. Uploads stays empty until phase 6, because files are read in memory and only the mapped numbers are saved in the A3.
+Each A3 is stored as a whole JSON document per version, following the A3 data model (schema version 2, with a reader for version 1). The tables around it hold users, invites, sessions, drafts, chat, uploads and reviews. Users, invites, sessions, A3s and versions are in use today. Drafts, chat, own words and reviews fill from phase 3. Uploads stays empty until phase 6, because files are read in memory and only the mapped numbers are saved in the A3.
 
 ```mermaid
 erDiagram

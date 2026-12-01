@@ -81,3 +81,12 @@ describe("pdcaStageFor", () => {
     expect(pdcaStageFor(doc)).toBe("act");
   });
 });
+
+it("protects referenced metrics until the reference is removed", () => {
+  const doc = blank();
+  doc.metrics = [{ id: "time", name: "Minutes", unit: "min", direction: "lower_is_better", series: [] }];
+  doc.goal.metricId = "time";
+  expect(() => applyPart(doc, "metrics", [])).toThrow("Reassign");
+  doc.goal.metricId = null;
+  expect(applyPart(doc, "metrics", []).metrics).toEqual([]);
+});

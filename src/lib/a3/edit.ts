@@ -69,6 +69,22 @@ export function applyPart(doc: A3Document, part: EditablePart, data: unknown): A
   } else {
     (next as Record<string, unknown>)[part] = parsed;
   }
+  if (part === "followUp") {
+    for (const row of next.followUp.measurements) {
+      if (!next.metrics.some(metric => metric.id === row.metricId)) throw new Error("Choose a metric for each result.");
+      if (row.actual === null && row.predicted === undefined) throw new Error("Enter an actual or predicted value for each result.");
+    }
+  }
+  if (part === "metrics") {
+    const referenced = new Set([
+      doc.goal.metricId, doc.currentCondition.gap?.metricId,
+      ...doc.currentCondition.visuals.map(v => v.metricId),
+      ...doc.countermeasures.map(c => c.predictedImpact?.metricId),
+      ...doc.followUp.measurements.map(m => m.metricId),
+    ]);
+    const removed = doc.metrics.find(m => referenced.has(m.id) && !next.metrics.some(n => n.id === m.id));
+    if (removed) throw new Error(`Reassign or remove references to "${removed.name}" before removing that metric.`);
+  }
   return next;
 }
 

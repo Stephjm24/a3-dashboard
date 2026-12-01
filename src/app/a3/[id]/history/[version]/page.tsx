@@ -5,7 +5,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth/session";
 import { getA3 } from "@/lib/a3/repository";
 import { A3Sheet } from "@/components/a3/a3-sheet";
-import { restoreVersion } from "../../actions";
+import { RestoreForm } from "./restore-form";
 
 export default function VersionPage({ params }: PageProps<"/a3/[id]/history/[version]">) {
   return (
@@ -35,13 +35,7 @@ async function Version({ params }: { params: Promise<{ id: string; version: stri
             You are looking at version {a3.version}. The current version is {a3.currentVersion}.
           </span>
         </span>
-        <form action={restoreVersion}>
-          <input type="hidden" name="a3Id" value={id} />
-          <input type="hidden" name="version" value={a3.version} />
-          <button type="submit" className="rounded-md bg-slate-900 px-3 py-1 text-xs font-medium text-white">
-            Restore as v{a3.currentVersion + 1}
-          </button>
-        </form>
+        <RestoreForm id={id} version={a3.version} baseVersion={a3.currentVersion} />
       </div>
       <A3Sheet a3={a3} editable={false} />
     </div>

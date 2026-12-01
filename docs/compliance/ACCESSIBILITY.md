@@ -29,7 +29,7 @@ Target: **WCAG 2.2 level AA** for both the A3 Coach app and the A3 Workbench.
 
 - Charts have short text alternatives. Most of their data also appears as text nearby, but individual points on run charts do not. A hidden data table is planned.
 - The Workbench shows dates in US format and uses some US spellings.
-- The PDF poster is an image of the page inside a PDF, so its text is not selectable or readable by a screen reader. Share the live page or the A3 sheet view as the accessible version.
+- The PDF poster is an image of the page inside a PDF, so its text is not selectable or readable by a screen reader. Download text provides a readable companion containing the entered values for each chart and the calculated Insights.
 - ECharts output in the app has not been tested with a screen reader.
 
 ## Manual tests still to do

@@ -17,7 +17,7 @@ export function checkA3Rules(doc: A3Document): RuleWarning[] {
     });
   }
   const followUpMetrics = new Set(doc.followUp.measurements.map((m) => m.metricId));
-  if (goalMetric && followUpMetrics.size > 0 && !followUpMetrics.has(goalMetric)) {
+  if (goalMetric && [...followUpMetrics].some(id => id !== goalMetric)) {
     warnings.push({
       rule: "same-metric",
       section: "followUp",

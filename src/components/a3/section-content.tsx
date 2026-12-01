@@ -52,7 +52,7 @@ function Bullets({ label, items }: { label: string; items: ReactNode[] }) {
 function Background({ doc }: { doc: A3Document }) {
   const b = doc.background;
   const metric = findMetric(doc, doc.goal.metricId ?? doc.currentCondition.gap?.metricId);
-  const latest = latestValue(metric);
+  const latest = latestValue(doc, metric);
   return (
     <div className="space-y-3">
       {(b.businessLink.length > 0 || metric) && (
@@ -101,8 +101,11 @@ function CurrentCondition({ doc }: { doc: A3Document }) {
       {c.gap && (
         <p className="text-sm">
           <span className="font-semibold">Gap: </span>
-          {fmt(c.gap.actualValue)} {c.gap.unit} against a standard of {fmt(c.gap.standardValue)} {c.gap.unit} (
-          {fmt(Math.abs(c.gap.actualValue - c.gap.standardValue))} {c.gap.unit})
+          {c.gap.actualValue === null ? "Actual pending" : `${fmt(c.gap.actualValue)} ${c.gap.unit}`}
+          {" against "}
+          {c.gap.standardValue === null ? "standard pending" : `a standard of ${fmt(c.gap.standardValue)} ${c.gap.unit}`}
+          {c.gap.actualValue !== null && c.gap.standardValue !== null &&
+            ` (${fmt(Math.abs(c.gap.actualValue - c.gap.standardValue))} ${c.gap.unit})`}
         </p>
       )}
       <A3Chart doc={doc} kind="currentConditionRun" />

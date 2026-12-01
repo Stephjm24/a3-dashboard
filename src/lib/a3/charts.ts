@@ -50,17 +50,27 @@ export function findMetric(doc: A3Document, id: string | null | undefined): Metr
   return id ? doc.metrics.find((m) => m.id === id) : undefined;
 }
 
-/** The newest value in a metric's series, if it has any. */
-export function latestValue(metric: Metric | undefined): { date: string; value: number } | undefined {
-  if (!metric || metric.series.length === 0) return undefined;
-  return [...metric.series].sort((a, b) => a.date.localeCompare(b.date)).at(-1);
+/** For the same date, an explicitly recorded follow-up actual takes precedence. */
+export function actualValues(doc: A3Document, metricId: string | undefined) {
+  const metric = findMetric(doc, metricId);
+  const values = new Map(metric?.series.map(p => [p.date, p.value]));
+  for (const row of doc.followUp.measurements) {
+    if (row.metricId === metricId && row.actual !== null) values.set(row.date, row.actual);
+  }
+  return values;
+}
+
+export function latestValue(doc: A3Document, metric: Metric | undefined) {
+  if (!metric) return undefined;
+  const latest = [...actualValues(doc, metric.id)].sort(([a], [b]) => a.localeCompare(b)).at(-1);
+  return latest && { date: latest[0], value: latest[1] };
 }
 
 /** Current condition: the gap metric over time against the standard, with the gap shaded. */
 export function currentConditionRunChart(doc: A3Document): EChartsOption | null {
   const gap = doc.currentCondition.gap;
   const metric = findMetric(doc, gap?.metricId);
-  if (!gap || !metric || metric.series.length === 0) return null;
+  if (!gap || gap.actualValue === null || gap.standardValue === null || !metric || metric.series.length === 0) return null;
   const unit = gap.unit || metric.unit;
   const [lo, hi] = [Math.min(gap.standardValue, gap.actualValue), Math.max(gap.standardValue, gap.actualValue)];
   return {
@@ -126,7 +136,7 @@ export function goalBulletChart(doc: A3Document): EChartsOption | null {
   const g = doc.goal;
   if (g.baseline === null || g.target === null) return null;
   const metric = findMetric(doc, g.metricId);
-  const current = latestValue(metric);
+  const current = latestValue(doc, metric);
   const unit = g.unit || metric?.unit || "";
   const rows = [
     { name: "Baseline", value: g.baseline, color: STATUS.neutral },
@@ -326,9 +336,7 @@ export function followUpRunChart(doc: A3Document): EChartsOption | null {
   const metricId = g.metricId ?? doc.followUp.measurements[0]?.metricId;
   const metric = findMetric(doc, metricId);
   const measured = doc.followUp.measurements.filter((m) => m.metricId === metricId);
-  const actual = new Map<string, number>();
-  for (const p of metric?.series ?? []) actual.set(p.date, p.value);
-  for (const m of measured) actual.set(m.date, m.actual);
+  const actual = actualValues(doc, metricId);
   const predicted = measured.filter((m) => m.predicted !== undefined).map((m) => [m.date, m.predicted as number]);
   if (actual.size === 0 && predicted.length === 0) return null;
   const unit = g.unit || metric?.unit || "";
@@ -376,8 +384,9 @@ export function followUpRunChart(doc: A3Document): EChartsOption | null {
 }
 
 /** A small trend line for a KPI tile. */
-export function sparkline(metric: Metric): EChartsOption | null {
-  if (metric.series.length < 2) return null;
+export function sparkline(doc: A3Document, metric: Metric): EChartsOption | null {
+  const actual = actualValues(doc, metric.id);
+  if (actual.size < 2) return null;
   return {
     animation: false,
     grid: { left: 2, right: 2, top: 4, bottom: 4 },
@@ -387,7 +396,7 @@ export function sparkline(metric: Metric): EChartsOption | null {
     series: [
       {
         type: "line",
-        data: sorted(metric.series).map((p) => [p.date, p.value]),
+        data: [...actual].sort(([a], [b]) => a.localeCompare(b)),
         lineStyle: { width: 2, color: SERIES.blue },
         itemStyle: { color: SERIES.blue },
         showSymbol: false,

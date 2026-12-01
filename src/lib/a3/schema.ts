@@ -45,7 +45,7 @@ export const currentConditionSchema = z.object({
   standard: z.string(),
   actual: z.string(),
   gap: z
-    .object({ metricId: z.string(), standardValue: z.number(), actualValue: z.number(), unit: z.string() })
+    .object({ metricId: z.string(), standardValue: z.number().nullable(), actualValue: z.number().nullable(), unit: z.string() })
     .nullable(),
   frequency: z.string().optional(),
   impact: z.string().optional(),
@@ -133,7 +133,7 @@ export const actionItemSchema = z.object({
 export const followUpSchema = z.object({
   checkDates: z.array(z.string()),
   measurements: z.array(
-    z.object({ date: isoDate, metricId: z.string(), predicted: z.number().optional(), actual: z.number() }),
+    z.object({ date: isoDate, metricId: z.string(), predicted: z.number().optional(), actual: z.number().nullable() }),
   ),
   targetMet: z.boolean().optional(),
   anticipatedIssues: z.array(z.string()),
@@ -153,7 +153,10 @@ export const metricSchema = z.object({
 });
 
 export const a3DocumentSchema = z.object({
-  schemaVersion: z.literal(1),
+  schemaVersion: z.literal(2),
+  insights: z.object({
+    headline: z.string(), surprised: z.string(), differently: z.string(), nextStep: z.string(),
+  }).optional(),
   type: z.enum(A3_TYPES),
   title: z.string(),
   owner: personSchema,
@@ -181,10 +184,18 @@ export const a3DocumentSchema = z.object({
 
 export type A3Document = z.infer<typeof a3DocumentSchema>;
 
+/** Upgrade a historical snapshot in memory. Stored version rows remain immutable. */
+export function readA3Document(input: unknown): A3Document {
+  if (typeof input === "object" && input !== null && "schemaVersion" in input && input.schemaVersion === 1) {
+    return a3DocumentSchema.parse({ ...input, schemaVersion: 2 });
+  }
+  return a3DocumentSchema.parse(input);
+}
+
 /** A new, empty problem-solving A3 for the given owner and title. */
 export function emptyA3(input: { title: string; owner: { id: string; name: string } }): A3Document {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     type: "problem_solving",
     title: input.title,
     owner: { id: input.owner.id, name: input.owner.name },

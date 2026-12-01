@@ -1,5 +1,11 @@
 name: Prototype Pages
 on:
+  pull_request:
+    paths:
+      - "prototype/a3-workbench/**"
+      - "scripts/pages_site.py"
+      - "tests/browser_workflows.py"
+      - ".github/workflows/prototype-pages.yml"
   push:
     branches: [main]
     paths:
@@ -12,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: prototype-pages
+  group: prototype-pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -33,11 +39,16 @@ jobs:
       # to the page, because GitHub Pages cannot send security headers.
       - name: Build the prototype with its security policy
         run: python3 scripts/pages_site.py _site
+      - name: Test the built Workbench in Chromium
+        run: |
+          python3 -m pip install playwright==1.62.0
+          python3 tests/browser_workflows.py pages
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site
 
   deploy:
+    if: github.event_name != 'pull_request'
     name: Publish A3 Workbench prototype
     needs: build
     runs-on: ubuntu-24.04

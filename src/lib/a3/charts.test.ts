@@ -7,6 +7,7 @@ import {
   ganttChart,
   ganttRows,
   goalBulletChart,
+  latestValue,
   paretoChart,
 } from "./charts";
 
@@ -28,6 +29,18 @@ function sample(): A3Document {
 }
 
 describe("charts", () => {
+  it("uses follow-up actuals across charts, skips pending results and preserves zero", () => {
+    const doc = sample();
+    doc.followUp.measurements = [
+      { date: "2026-10-12", metricId: "tat", actual: 0 },
+      { date: "2026-10-19", metricId: "tat", predicted: 45, actual: null },
+    ];
+    expect(latestValue(doc, doc.metrics[0])).toEqual({ date: "2026-10-12", value: 0 });
+    const lines = followUpRunChart(doc)!.series as { data: unknown[] }[];
+    expect(lines[0].data).toEqual([["2026-10-05", 85], ["2026-10-12", 0]]);
+    expect(lines[1].data).toEqual([["2026-10-19", 45]]);
+  });
+
   it("draws nothing for an empty A3", () => {
     const doc = emptyA3({ title: "x", owner: { id: "u1", name: "Sam" } });
     for (const build of [currentConditionRunChart, goalBulletChart, effectEffortMatrix, ganttChart, followUpRunChart]) {

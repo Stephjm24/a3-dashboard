@@ -47,6 +47,8 @@ python3 -m http.server 8000
 
 Then open http://localhost:8000. The page loads `a3.json` from the same folder, so opening `index.html` straight from disk shows a blank A3 instead of the example.
 
+GitHub Pages saves each draft in IndexedDB. Existing browser drafts migrate on first use. When two tabs edit the same draft, the Workbench keeps both revisions. Reload Home to see drafts created in other tabs. If a poster exceeds one page, the export message identifies the crowded column. **Download text** includes the full A3 and chart values.
+
 ## Files
 
 - [index.html](index.html) is the whole prototype: styles, form, A3 layout and charts. The PDF export loads html2canvas 1.4.1 and jsPDF 4.2.1 from cdn.jsdelivr.net when first used. Each is pinned with a Subresource Integrity hash, so the browser refuses a changed file. When you change either version, update its URL and hash together in `PDF_LIBS`.

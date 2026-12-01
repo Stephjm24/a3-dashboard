@@ -6,7 +6,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth/session";
 import { getA3, saveA3Version } from "@/lib/a3/repository";
 import { applyPart, isEditablePart, PART_LABELS } from "@/lib/a3/edit";
-import { parseCsv, type Table } from "@/lib/a3/import";
+import { parseCsv, TableLimitError, type Table } from "@/lib/a3/import";
 import { MAX_UPLOAD_BYTES, readXlsx, UnsafeWorkbookError } from "@/lib/a3/excel";
 import { limiter, RULES, tooManyMessage } from "@/lib/security/rate-limit";
 
@@ -41,6 +41,7 @@ export async function savePart(input: z.input<typeof saveInput>): Promise<SaveSt
     document = applyPart(a3.document, part, data);
   } catch (e) {
     const issue = e instanceof z.ZodError ? e.issues[0] : undefined;
+    if (!issue && e instanceof Error) return { ok: false, error: e.message };
     const where = issue?.path.length ? ` (${issue.path.join(" › ")})` : "";
     return { ok: false, error: `${PART_LABELS[part]} has a value that can't be saved${where}: ${(issue?.message ?? "invalid").replace(/\.$/, "")}.` };
   }
@@ -55,25 +56,28 @@ export async function savePart(input: z.input<typeof saveInput>): Promise<SaveSt
   return { ok: true, version: result.version };
 }
 
-const restoreInput = z.object({ a3Id: z.uuid(), version: z.coerce.number().int().positive() });
+const restoreInput = z.object({ a3Id: z.uuid(), baseVersion: z.coerce.number().int().positive(), version: z.coerce.number().int().positive() });
 
 /** Makes an earlier version current again by saving a copy of it as the newest version. */
-export async function restoreVersion(formData: FormData): Promise<void> {
+export async function restoreVersion(_state: { error?: string }, formData: FormData): Promise<{ error?: string }> {
   const user = await requireUser();
-  if (!limiter.hit(`save:${user.id}`, RULES.save).ok) redirect("/a3");
-  const parsed = restoreInput.safeParse({ a3Id: formData.get("a3Id"), version: formData.get("version") });
+  const limit = limiter.hit(`save:${user.id}`, RULES.save);
+  if (!limit.ok) return { error: tooManyMessage(limit.retryAfterSeconds) };
+  const parsed = restoreInput.safeParse({ baseVersion: formData.get("baseVersion"), a3Id: formData.get("a3Id"), version: formData.get("version") });
   if (!parsed.success) redirect("/a3");
   const { a3Id, version } = parsed.data;
   const old = await getA3(user.id, a3Id, version);
   if (!old) redirect("/a3");
+  if (parsed.data.baseVersion !== old.currentVersion) return { error: CONFLICT };
   if (version !== old.currentVersion) {
-    await saveA3Version({
+    const result = await saveA3Version({
       ownerId: user.id,
       a3Id,
-      baseVersion: old.currentVersion,
+      baseVersion: parsed.data.baseVersion,
       document: old.document,
       summary: `Restored version ${version}`,
     });
+    if (!result.ok) return { error: result.reason === "conflict" ? CONFLICT : "Restore could not be completed." };
   }
   redirect(`/a3/${a3Id}`);
 }
@@ -104,6 +108,7 @@ export async function readTableFile(formData: FormData): Promise<ReadTableState>
     if (table.rows.length === 0) return { ok: false, error: "No rows found under the header row." };
     return { ok: true, table, fileName: file.name };
   } catch (e) {
+    if (e instanceof TableLimitError) return { ok: false, error: e.message };
     if (e instanceof UnsafeWorkbookError) {
       return { ok: false, error: "That workbook is too large once unpacked. Copy just the columns you need into a new file." };
     }

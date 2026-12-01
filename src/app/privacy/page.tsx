@@ -46,7 +46,7 @@ export default function PrivacyPage() {
               kept="Until you or the operator delete them, or your account is deleted"
             />
             <Row data="Numbers you import from a CSV or Excel file" why="To add metric history to an A3" kept="As part of the A3. The file itself is not stored." />
-            <Row data="Your IP address, in server memory only" why="To limit repeated sign-in attempts" kept="Up to 15 minutes" />
+            <Row data="Your IP address, in server memory only" why="To limit repeated sign-in attempts" kept="A 15-minute window, cleared on the next one-minute cleanup sweep" />
             <Row data="Web server logs, which may include IP addresses" why="To run, secure and troubleshoot the service" kept="[HOSTING PROVIDER LOG RETENTION]" />
           </tbody>
         </table>

@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { a3DocumentSchema, emptyA3, type A3Document } from "./schema";
+import { a3DocumentSchema, readA3Document, emptyA3, type A3Document } from "./schema";
 import { changedParts, describeChange, pdcaStageFor } from "./edit";
 
 // Every query here filters by owner: a person only ever sees their own A3s.
@@ -59,7 +59,7 @@ export async function getA3(ownerId: string, id: string, version?: number): Prom
     version: wanted,
     currentVersion: a3.currentVersion,
     updatedAt: wanted === a3.currentVersion ? a3.updatedAt : row.createdAt,
-    document: a3DocumentSchema.parse(row.document),
+    document: readA3Document(row.document),
   };
 }
 
@@ -88,7 +88,7 @@ export async function saveA3Version(input: {
     const base = await tx.a3Version.findUnique({
       where: { a3Id_version: { a3Id: a3.id, version: a3.currentVersion } },
     });
-    const parts = base ? changedParts(a3DocumentSchema.parse(base.document), document) : [];
+    const parts = base ? changedParts(readA3Document(base.document), document) : [];
     if (base && parts.length === 0 && !input.summary) return { ok: false, reason: "no_change" } as const;
 
     const next = a3.currentVersion + 1;

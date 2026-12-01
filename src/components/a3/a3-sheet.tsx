@@ -78,13 +78,13 @@ function MetricsStrip({ doc, edit }: { doc: A3Document; edit: ReactNode }) {
       <span className="font-semibold text-slate-700">Metrics</span>
       {doc.metrics.length === 0 && <span className="text-slate-500">None yet. Add one to draw the charts.</span>}
       {doc.metrics.map((m) => {
-        const latest = latestValue(m);
+        const latest = latestValue(doc, m);
         return (
           <span key={m.id} className="rounded-full border border-slate-300 bg-white px-2 py-0.5">
             {m.name}
             <span className="text-slate-500">
               {" "}
-              · {m.series.length} value{m.series.length === 1 ? "" : "s"}
+              · {m.series.length} series value{m.series.length === 1 ? "" : "s"}
               {latest && `, latest ${latest.value} ${m.unit}`}
             </span>
           </span>

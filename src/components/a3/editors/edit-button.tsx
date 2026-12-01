@@ -24,10 +24,11 @@ export function EditButton({
   const [draft, setDraft] = useState<PartData<EditablePart>>(() => readPart(doc, part));
   // Remounts the editor on each open so it starts from the saved version.
   const [openCount, setOpenCount] = useState(0);
+  const [baseVersion, setBaseVersion] = useState(version);
   const [dirty, setDirty] = useState(false);
 
   const [state, save, pending] = useActionState<SaveState | null>(async () => {
-    const result = await savePart({ a3Id, baseVersion: version, part, data: draft });
+    const result = await savePart({ a3Id, baseVersion, part, data: draft });
     if (result.ok) {
       startTransition(() => {
         setDirty(false);
@@ -38,6 +39,7 @@ export function EditButton({
   }, null);
 
   const open = () => {
+    setBaseVersion(version);
     setDraft(readPart(doc, part));
     setDirty(false);
     setOpenCount((n) => n + 1);
@@ -110,7 +112,7 @@ export function EditButton({
               disabled={pending}
               className="rounded-md bg-slate-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-60"
             >
-              {pending ? "Saving…" : `Save as v${version + 1}`}
+              {pending ? "Saving…" : `Save as v${baseVersion + 1}`}
             </button>
           </footer>
         </form>

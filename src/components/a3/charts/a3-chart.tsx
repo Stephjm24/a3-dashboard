@@ -55,7 +55,7 @@ export function A3Chart({ doc, kind, index = 0, metricId }: { doc: A3Document; k
         return followUpRunChart(doc);
       case "sparkline": {
         const m = doc.metrics.find((x) => x.id === metricId);
-        return m ? sparkline(m) : null;
+        return m ? sparkline(doc, m) : null;
       }
     }
   }, [doc, kind, index, metricId]);

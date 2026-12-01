@@ -19,6 +19,7 @@ CMD ["npx", "prisma", "migrate", "deploy"]
 FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
+ENV A3_PURGE_EXPIRED=1
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 RUN addgroup -S app && adduser -S app -G app

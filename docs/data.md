@@ -17,6 +17,10 @@ Keep operational records in the database. Use synthetic data for local developme
 
 Each save of a section writes the whole document as the next version, and is refused if the A3 was saved elsewhere since the editor opened. Restoring an earlier version saves a copy of it as the newest version, so history is never rewritten. CSV (`.csv`, `.tsv`, `.txt`) and Excel (`.xlsx`) files up to 2 MB are read in memory for the import preview and then discarded: only the values the person maps to a metric are saved. Dates can be ISO, day-first or month-first, chosen by the person. See [decision 0003](decisions/0003-manual-editing-and-imports.md).
 
+New snapshots use schema version 2. The version-aware reader upgrades v1 in memory on open, edit or restore. Each save writes a new row. The original snapshot remains available in history. Missing measurements are nullable, and optional Insights fields can be retained through an edit.
+
+The import preview preserves native Excel numbers. For text values, select the decimal separator and check the sample before importing. Import at most 5,000 data rows, 256 columns and 100,000 cells. Split larger files into sheets or files before upload.
+
 ## Reference data in Git
 
 The fictional labels list exercises the static reference validator. Each future reference dataset needs a consumer, an agreed definition and a source owner.

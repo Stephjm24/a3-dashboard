@@ -66,7 +66,7 @@ Refund policy (3), pricing transparency (10), reviews and testimonials (11), chi
 1. Choose the host (C3). Sign or accept its data processing terms. Record the region and the transfer mechanism.
 2. Turn on automated backups with a known retention period, and test one restore.
 3. Approve the privacy notice and remove the draft banner. Tell testers where it is.
-4. Schedule `npm run user-data -- purge` monthly (a host cron job or a calendar reminder).
+4. Verify the production container’s daily cleanup in the pilot environment, or configure an external purge job.
 5. Set up the rights log and the breach procedure contact.
 6. Confirm GitHub secret scanning, push protection and branch protection are on.
 7. Run the manual accessibility checks in [ACCESSIBILITY.md](ACCESSIBILITY.md).

@@ -91,6 +91,7 @@ export function NumberField(props: {
             setText(e.target.value);
             const t = e.target.value.trim().replace(",", ".");
             const n = Number(t);
+            e.target.setCustomValidity(t && !Number.isFinite(n) ? "Enter a valid number." : "");
             props.onChange(t === "" || !Number.isFinite(n) ? null : n);
           }}
           className={input}

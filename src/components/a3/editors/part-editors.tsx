@@ -106,7 +106,7 @@ export function BackgroundEditor({ value, onChange }: EditorProps<"background">)
 }
 
 export function CurrentConditionEditor({ value, onChange, doc }: EditorProps<"currentCondition">) {
-  const gap = value.gap ?? { metricId: "", standardValue: 0, actualValue: 0, unit: "" };
+  const gap = value.gap ?? { metricId: "", standardValue: null, actualValue: null, unit: "" };
   const setGap = (g: Partial<typeof gap>) => onChange({ ...value, gap: { ...gap, ...g } });
   return (
     <div className="space-y-4">
@@ -133,11 +133,11 @@ export function CurrentConditionEditor({ value, onChange, doc }: EditorProps<"cu
               hint={doc.metrics.length === 0 ? NO_METRICS_HINT : undefined}
               onChange={(metricId) => {
                 const m = doc.metrics.find((x) => x.id === metricId);
-                setGap({ metricId, unit: gap.unit || m?.unit || "" });
+                setGap({ metricId, unit: m?.unit ?? "" });
               }}
             />
-            <NumberField label="Standard value" value={gap.standardValue} onChange={(v) => setGap({ standardValue: v ?? 0 })} />
-            <NumberField label="Actual value" value={gap.actualValue} onChange={(v) => setGap({ actualValue: v ?? 0 })} />
+            <NumberField label="Standard value" value={gap.standardValue} onChange={(v) => setGap({ standardValue: v })} />
+            <NumberField label="Actual value" value={gap.actualValue} onChange={(v) => setGap({ actualValue: v })} />
             <TextField label="Unit" value={gap.unit} onChange={(unit) => setGap({ unit })} />
           </Grid>
         )}
@@ -240,7 +240,7 @@ export function GoalEditor({ value, onChange, doc }: EditorProps<"goal">) {
           }
           onChange={(id) => {
             const m = doc.metrics.find((x) => x.id === id);
-            onChange({ ...value, metricId: id || null, unit: value.unit || m?.unit || "" });
+            onChange({ ...value, metricId: id || null, unit: m?.unit ?? "" });
           }}
         />
         <TextField label="Unit" value={value.unit} onChange={(unit) => onChange({ ...value, unit })} />
@@ -573,13 +573,14 @@ export function FollowUpEditor({ value, onChange, doc }: EditorProps<"followUp">
         }
         rows={value.measurements}
         onChange={(measurements) => onChange({ ...value, measurements })}
-        create={() => ({ date: new Date().toISOString().slice(0, 10), metricId: metricId ?? "", actual: 0 })}
+        create={() => ({ date: new Date().toISOString().slice(0, 10), metricId: metricId ?? "", actual: null })}
         addLabel="Add a result"
         render={(m, set) => (
-          <Grid cols={3}>
+          <Grid cols={4}>
+            <SelectField label="Result metric" value={m.metricId} options={metricOptions(doc)} onChange={id => set({ ...m, metricId: id })} />
             <DateField label="Date" value={m.date} onChange={(date) => set({ ...m, date })} />
             <NumberField label="Predicted" value={m.predicted} onChange={(v) => set({ ...m, predicted: v ?? undefined })} />
-            <NumberField label="Actual" value={m.actual} onChange={(v) => set({ ...m, actual: v ?? 0 })} />
+            <NumberField label="Actual" value={m.actual} onChange={(v) => set({ ...m, actual: v })} />
           </Grid>
         )}
       />

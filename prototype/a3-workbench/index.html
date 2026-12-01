@@ -459,6 +459,8 @@ button.mbox:hover { border-color: var(--accent); box-shadow: inset 0 -3px 0 var(
       <span class="status" id="status" aria-live="polite"></span>
       <button type="button" class="btn primary" id="saveBtn" hidden>Save</button>
       <button type="button" class="btn" id="pdfBtn">Download PDF</button>
+      <button type="button" class="btn" id="textBtn">Download text</button>
+      <span role="alert" id="exportError"></span>
     </div>
   </div>
 </div>
@@ -489,11 +491,11 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const num = (v) => (v === "" || v === null || v === undefined || isNaN(+v)) ? null : +v;
 const fmt = (v) => v === null ? "–" : (Math.round(v * 10) / 10).toLocaleString();
-const uid = () => "a" + Math.random().toString(36).slice(2, 9);
+const uid = () => crypto.randomUUID ? crypto.randomUUID() : "a" + Date.now().toString(36) + Math.random().toString(36).slice(2);
 const LS_KEY = "a3wb-draft-v1";
 const LS_MODE = "a3wb-mode";
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
-const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
 const lsDel = (k) => { try { localStorage.removeItem(k); } catch (e) {} };
 const parseDate = (s) => { if (!s) return null; const d = new Date(s + "T00:00:00"); return isNaN(d) ? null : d; };
 const fmtDate = (s) => { const d = parseDate(s); return d ? d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : ""; };
@@ -1370,14 +1372,111 @@ function setMode(m) {
 
 /* ---------- saving ---------- */
 function setStatus(t, cls = "") { const s = $("#status"); s.textContent = t; s.className = "status " + cls; }
+// A transaction compares and writes only the drafts edited in this tab.
+// If another tab changed that draft, both versions survive under separate IDs.
+let draftDB;
+let localMode = false;
+let pendingLocal = false;
+let writingLocal = false;
+const savedDrafts = new Map();
+
+function completed(tx) {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = resolve;
+    tx.onabort = () => reject(tx.error || new Error("Draft transaction aborted"));
+  });
+}
+function readRequest(request) {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+async function openDrafts(seed) {
+  const open = indexedDB.open("a3-workbench-drafts", 1);
+  open.onupgradeneeded = () => open.result.createObjectStore("drafts", { keyPath: "id" });
+  draftDB = await readRequest(open);
+  const tx = draftDB.transaction("drafts", "readwrite");
+  const done = completed(tx);
+  const drafts = tx.objectStore("drafts");
+  let rows = await readRequest(drafts.getAll());
+  const imported = !rows.length;
+  if (imported) {
+    rows = seed.a3s.map(normalize);
+    for (const row of rows) drafts.add(row);
+  }
+  await done;
+  for (const row of rows) savedDrafts.set(row.id, JSON.stringify(row));
+  store = { version: 1, activeId: rows.some(row => row.id === seed.activeId) ? seed.activeId : rows[0].id, a3s: rows };
+  return imported;
+}
+async function flushDrafts() {
+  pendingLocal = true;
+  if (writingLocal) return;
+  writingLocal = true;
+  let conflict = false;
+  try {
+    do {
+      pendingLocal = false;
+      const snapshot = new Map(store.a3s.map(row => [row.id, JSON.stringify(row)]));
+      const ids = new Set([...savedDrafts.keys(), ...snapshot.keys()]);
+      const tx = draftDB.transaction("drafts", "readwrite");
+      const done = completed(tx);
+      const drafts = tx.objectStore("drafts");
+      const copies = [];
+      const retained = [];
+      for (const id of ids) {
+        const next = snapshot.get(id);
+        const base = savedDrafts.get(id);
+        if (next === base) continue;
+        const read = drafts.get(id);
+        read.onsuccess = () => {
+          if (JSON.stringify(read.result) !== base) {
+            conflict = true;
+            if (read.result) retained.push(read.result);
+            if (next) {
+              const copy = { ...JSON.parse(next), id: uid() };
+              drafts.add(copy);
+              copies.push([id, copy]);
+            }
+          } else if (next) drafts.put(JSON.parse(next));
+          else drafts.delete(id);
+        };
+      }
+      await done;
+      for (const [id, copy] of copies) {
+        const row = store.a3s.find(a => a.id === id);
+        if (row) row.id = copy.id;
+        if (store.activeId === id) store.activeId = copy.id;
+        snapshot.delete(id);
+        snapshot.set(copy.id, JSON.stringify(copy));
+      }
+      for (const row of retained) {
+        store.a3s.push(row);
+        snapshot.set(row.id, JSON.stringify(row));
+      }
+      if (copies.length || retained.length) renderAll();
+      savedDrafts.clear();
+      for (const [id, value] of snapshot) savedDrafts.set(id, value);
+    } while (pendingLocal);
+    dirty = false;
+    setStatus(conflict ? "Another tab changed this A3. Its changes were preserved." : "Saved in this browser", conflict ? "warn" : "ok");
+  } catch {
+    dirty = true;
+    setStatus("Draft was not saved. Keep this tab open and retry Save.", "warn");
+  } finally { writingLocal = false; }
+}
 function markDirty() {
   dirty = true;
-  lsSet(LS_KEY, JSON.stringify({ dirty: true, store }));
-  setStatus(canSaveRemote && saver ? "Unsaved changes" : "Changes kept in this browser", "warn");
+  if (localMode) { setStatus("Saving…"); void flushDrafts(); return; }
+  const retained = lsSet(LS_KEY, JSON.stringify({ dirty: true, store }));
+  setStatus(!retained ? "Local recovery copy failed. Keep this tab open until saved." :
+    canSaveRemote && saver ? "Unsaved changes" : "Changes kept in this browser", "warn");
   clearTimeout(saveTimer);
   if (saver && canSaveRemote) saveTimer = setTimeout(save, 4000);
 }
 async function save() {
+  if (localMode && dirty) { await flushDrafts(); return; }
   clearTimeout(saveTimer);
   if (!dirty) { setStatus("All changes saved", "ok"); return; }
   if (!saver || !canSaveRemote) { setStatus("Saving to the shared page isn't available here. Changes stay in this browser.", "warn"); return; }
@@ -1413,7 +1512,7 @@ function loadScript({ src, integrity }) {
     if (document.querySelector(`script[src="${src}"]`)) return res();
     const s = document.createElement("script");
     s.src = src; s.integrity = integrity; s.crossOrigin = "anonymous"; s.referrerPolicy = "no-referrer";
-    s.onload = res; s.onerror = () => rej(new Error("load " + src));
+    s.onload = res; s.onerror = () => { s.remove(); rej(new Error("load " + src)); };
     document.head.appendChild(s);
   });
 }
@@ -1429,49 +1528,85 @@ function inlineSvgStyles(root) {
     svg.setAttribute("width", Math.round(r.width)); svg.setAttribute("height", Math.round(r.height));
   });
 }
-async function buildPdf() {
-  await loadScript(PDF_LIBS.html2canvas);
-  await loadScript(PDF_LIBS.jspdf);
+class PosterOverflow extends Error {}
+async function buildPdf(a = structuredClone(active())) {
   const host = $("#captureHost");
-  host.innerHTML = "";
   host.classList.add("force-light");
-  try { await document.fonts.ready; } catch (e) {}
-  const poster = renderPoster(active(), host);
-  inlineSvgStyles(poster);
-  // 1587 x 1123 px is A3 landscape at 96 dpi; scale 2.5 gives about 240 dpi on the page.
-  const canvas = await window.html2canvas(poster, { scale: 2.5, width: 1587, height: 1123, windowWidth: 1700, backgroundColor: "#ffffff", useCORS: true, logging: false });
-  host.innerHTML = "";
-  const { jsPDF } = window.jspdf;
-  const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a3", compress: true });
-  pdf.addImage(canvas.toDataURL("image/jpeg", 0.93), "JPEG", 0, 0, 420, 297, undefined, "FAST");
-  pdf.setProperties({ title: active().title || "A3" });
-  return pdf.output("blob");
+  try {
+    await document.fonts.ready;
+    const poster = renderPoster(a, host);
+    const clipped = [...poster.querySelectorAll(".pcol")].filter(col => col.scrollHeight > col.clientHeight + 1);
+    if (clipped.length || poster.scrollHeight > poster.clientHeight + 1) {
+      const sections = clipped.flatMap(col => [...col.querySelectorAll("h2")].map(h => h.textContent));
+      throw new PosterOverflow("Poster does not fit. Shorten " + (sections.join(", ") || "the title or key insight") + ", or download the complete text.");
+    }
+    await loadScript(PDF_LIBS.html2canvas);
+    await loadScript(PDF_LIBS.jspdf);
+    inlineSvgStyles(poster);
+    const canvas = await window.html2canvas(poster, { scale: 2.5, width: 1587, height: 1123, windowWidth: 1700, backgroundColor: "#ffffff", useCORS: true, logging: false });
+    const pdf = new window.jspdf.jsPDF({ orientation: "landscape", unit: "mm", format: "a3", compress: true });
+    pdf.addImage(canvas.toDataURL("image/jpeg", 0.93), "JPEG", 0, 0, 420, 297, undefined, "FAST");
+    pdf.setProperties({ title: a.title || "A3" });
+    return pdf.output("blob");
+  } finally { host.replaceChildren(); }
 }
 window.__a3buildPdf = buildPdf;
-async function downloadPdf() {
-  const btn = $("#pdfBtn");
-  btn.disabled = true; const label = btn.textContent; btn.textContent = "Preparing PDF…";
+
+function textExport(a) {
+  const groups = [
+    ["Header", ["title", "owner", "mentor", "team", "date", "revision"]],
+    ["Background", ["background", "strategicLink"]],
+    ["Current condition", ["metric", "currentText", "problemStatement", "current"]],
+    ["Goal", ["goal"]],
+    ["Root cause analysis", ["rcaTool", "whys", "rootCauses", "fishbone"]],
+    ["Countermeasures", ["countermeasures"]],
+    ["Implementation plan", ["tasks"]],
+    ["Follow-up", ["results", "followup"]],
+    ["Insights", ["insights"]],
+  ];
+  const lines = [];
+  function field(label, value, indent) {
+    if (value === null || value === "") return;
+    const name = label.replace(/([a-z])([A-Z])/g, "$1 $2");
+    if (typeof value !== "object") { lines.push(indent + name + ": " + value); return; }
+    lines.push(indent + name);
+    Object.entries(value).forEach(([k, v]) => field(Array.isArray(value) ? "Row " + (Number(k) + 1) : k, v, indent + "  "));
+  }
+  for (const [title, keys] of groups) {
+    lines.push(title);
+    keys.forEach(k => field(k, a[k], ""));
+    lines.push("");
+  }
+  const result = computeInsights(a);
+  lines.push("Calculated insights");
+  field("Gap closed (%)", result.gap === null ? null : Math.round(result.gap * 100), "");
+  field("Trend", result.trend?.word ?? null, "");
+  lines.push(`Tasks done: ${result.done} of ${result.tasks}; overdue: ${result.overdue}`, `Checks clear: ${result.clear} of ${result.of}`);
+  return new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+}
+
+async function downloadExport(format) {
+  const btn = format === "pdf" ? $("#pdfBtn") : $("#textBtn");
+  const a = structuredClone(active());
+  btn.disabled = true;
+  $("#exportError").textContent = "";
   try {
-    const blob = await buildPdf();
-    const name = (active().title || "A3").replace(/[^\w\- ]+/g, "").trim().slice(0, 80) || "A3";
+    const blob = format === "pdf" ? await buildPdf(a) : textExport(a);
+    const name = (a.title || "A3").replace(/[^\w -]+/g, "").trim().slice(0, 80) || "A3";
+    const filename = name + " - A3." + format;
     const dl = window.claude?.use ? await window.claude.use("downloads") : null;
-    if (dl) {
-      try { await dl.save({ filename: name + " - A3.pdf", data: blob }); toast("PDF saved"); }
-      catch (e) { if (e && e.code !== "dismissed" && e.code !== "declined") toast("The PDF couldn't be saved here."); }
-    } else if (!window.claude) {
-      // Opened as a plain web page (for example from the repository): a normal browser download works.
+    if (dl) await dl.save({ filename, data: blob });
+    else if (!window.claude) {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      link.href = url; link.download = name + " - A3.pdf";
+      link.href = url; link.download = filename;
       document.body.appendChild(link); link.click(); link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
-      toast("PDF downloaded");
-    } else {
-      toast("Downloads aren't available in this view.");
-    }
+    } else toast("Downloads aren't available in this view.");
   } catch (e) {
-    toast("Couldn't build the PDF. Check your connection and try again.");
-  } finally { btn.disabled = false; btn.textContent = label; }
+    if (e?.code !== "dismissed" && e?.code !== "declined") $("#exportError").textContent =
+      e instanceof PosterOverflow ? e.message : "Download failed. Check the connection and try again.";
+  } finally { btn.disabled = false; }
 }
 let toastTimer;
 function toast(t) {
@@ -1537,8 +1672,13 @@ $("#brandHome").addEventListener("click", (e) => { e.preventDefault(); setMode("
 let resizeT;
 window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (mode === "poster") scalePoster(); if (mode === "home") scalePoster($("#thumbFrame .poster"), $("#thumbFrame")); }, 80); });
 $("#saveBtn").addEventListener("click", save);
-$("#pdfBtn").addEventListener("click", downloadPdf);
-window.addEventListener("beforeunload", () => { if (dirty) lsSet(LS_KEY, JSON.stringify({ dirty: true, store })); });
+$("#pdfBtn").addEventListener("click", () => downloadExport("pdf"));
+$("#textBtn").addEventListener("click", () => downloadExport("txt"));
+window.addEventListener("beforeunload", e => {
+  if (!dirty) return;
+  if (localMode) { e.preventDefault(); e.returnValue = ""; }
+  else if (!lsSet(LS_KEY, JSON.stringify({ dirty: true, store }))) { e.preventDefault(); e.returnValue = ""; }
+});
 
 /* ---------- boot ---------- */
 async function boot() {
@@ -1554,8 +1694,23 @@ async function boot() {
   const claude = window.claude;
   if (!claude || !claude.use) {
     // Opened outside the claude.ai viewer: allow local editing kept in this browser.
-    canEdit = true; canSaveRemote = false;
-    showEditing();
+    localMode = true;
+    canSaveRemote = false;
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      const legacy = raw && JSON.parse(raw);
+      const seed = legacy?.dirty && legacy.store?.a3s?.length ? legacy.store : store;
+      const imported = await openDrafts(seed);
+      if (imported && raw && lsGet(LS_KEY) === raw) lsDel(LS_KEY);
+      canEdit = true;
+      $("#modeEdit").hidden = false;
+      $("#newA3").hidden = false;
+      renderAll();
+      setStatus("Drafts are saved in this browser");
+    } catch {
+      renderAll();
+      toast("Browser draft storage could not be opened. Enable storage and reload to edit.");
+    }
     return;
   }
   const [user, art, com] = await Promise.all([claude.use("user"), claude.use("artifact"), claude.use("comments")]);

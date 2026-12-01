@@ -1,7 +1,7 @@
 // Handles data protection requests from the command line. There is no admin
 // page: like invites, this needs the database address.
 //
-//   npm run user-data -- export person@example.com > person.json
+//   npm run --silent user-data -- export person@example.com > /private/export/location/person.json
 //   npm run user-data -- delete person@example.com --confirm
 //   npm run user-data -- purge
 //
@@ -12,7 +12,7 @@ import { PrismaClient } from "../src/generated/prisma/client";
 import { deleteUserData, exportUserData, purgeExpired } from "../src/lib/privacy/user-data";
 
 const USAGE = `Usage:
-  npm run user-data -- export <email>            Print a JSON copy of everything stored about the person
+  npm run --silent user-data -- export <email>            Print a JSON copy of everything stored about the person
   npm run user-data -- delete <email> --confirm  Delete the person's account, invites, sessions and A3s
   npm run user-data -- purge                     Delete expired sessions and unused expired invites`;
 

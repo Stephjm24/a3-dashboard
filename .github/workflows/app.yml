@@ -46,6 +46,8 @@ jobs:
         run: npm run db:deploy
       - name: Build production container
         run: docker build --target runner --tag a3-dashboard:ci .
+      - name: Install browser test driver
+        run: python3 -m pip install playwright==1.62.0
       - name: Check the packaged app can query PostgreSQL
         run: |
           docker run -d --name a3-smoke --network host -e DATABASE_URL -e APP_URL a3-dashboard:ci
@@ -53,3 +55,17 @@ jobs:
           curl --fail --silent --show-error --retry 8 --retry-connrefused --retry-delay 1 \
             --max-time 10 http://localhost:3000/invite/ci-unused-token --output "$RUNNER_TEMP/invite.html"
           grep -Fq 'This invite link has expired or was already used.' "$RUNNER_TEMP/invite.html"
+          python3 tests/browser_workflows.py app
+      - name: Restore the synthetic pilot backup
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec "$POSTGRES_CONTAINER" pg_dump -U a3 -Fc a3 > "$RUNNER_TEMP/a3.dump"
+          docker exec "$POSTGRES_CONTAINER" createdb -U a3 restore_check
+          docker exec -i "$POSTGRES_CONTAINER" pg_restore --exit-on-error -U a3 -d restore_check < "$RUNNER_TEMP/a3.dump"
+          for db in a3 restore_check; do
+            docker exec "$POSTGRES_CONTAINER" psql -U a3 -d "$db" -Atc \
+              'SELECT a3_id, version, md5(document::text) FROM a3_versions ORDER BY a3_id, version' > "$RUNNER_TEMP/$db.versions"
+          done
+          test -s "$RUNNER_TEMP/a3.versions"
+          diff "$RUNNER_TEMP/a3.versions" "$RUNNER_TEMP/restore_check.versions"
